@@ -160,6 +160,23 @@ code{background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 
 /* ── v3: إخفاء أدوات المدير عن الموظف (تجميل فقط — العزل الحقيقي في RLS) ── */
 body.is-emp .mgr-only{display:none!important}
 
+/* ── v3: دور المراقب — لا يرى إلا صفحة الأداء ── */
+body.is-sup .mgr-only,
+body.is-sup .sup-hide{display:none!important}
+.watch-only{display:none}
+body.is-mgr .watch-only,
+body.is-sup .watch-only{display:inline-block}
+.flag{display:inline-block;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;
+  font-family:'Cairo';white-space:nowrap;margin:1px 2px 1px 0}
+.f-ok{background:rgba(46,125,91,.15);color:var(--ok)}
+.f-absent{background:rgba(166,58,58,.13);color:var(--bad)}
+.f-late{background:rgba(180,121,30,.18);color:var(--warn)}
+.f-low{background:rgba(122,106,138,.15);color:#5d5170}
+.f-idle{background:rgba(94,20,33,.12);color:var(--maroon)}
+.cfg-row{display:flex;gap:9px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px}
+.cfg-row>div{flex:1 1 130px}
+.cfg-row input{max-width:120px}
+
 .st-sel{font-family:'Cairo';font-weight:700;font-size:11px;padding:4px 7px;border-radius:20px;
   border:1px solid rgba(0,0,0,.08);width:auto;min-width:104px;cursor:pointer;appearance:none;text-align:center}
 .st-sel:focus{outline:none;box-shadow:0 0 0 3px rgba(201,162,75,.25)}
@@ -261,16 +278,56 @@ body.is-emp .mgr-only{display:none!important}
 </header>
 
 <nav class="tabs" style="display:none" id="nav">
-  <button class="active" onclick="go('dash',this)">لوحة اليوم</button>
-  <button onclick="go('contacts',this)">الجهات</button>
+  <button class="watch-only" onclick="go('watch',this)">مراقبة الأداء</button>
+  <button class="active sup-hide" onclick="go('dash',this)">لوحة اليوم</button>
+  <button class="sup-hide" onclick="go('contacts',this)">الجهات</button>
   <button class="mgr-only" onclick="go('import',this)">استيراد</button>
   <button class="mgr-only" onclick="go('dist',this)">التوزيع</button>
-  <button onclick="go('reports',this)">التقارير</button>
+  <button class="sup-hide" onclick="go('reports',this)">التقارير</button>
   <button class="mgr-only" onclick="go('audit',this)">سجل التدقيق</button>
   <button class="mgr-only" onclick="go('team',this)">الفريق</button>
 </nav>
 
 <div class="wrap" id="app" style="display:none">
+
+<div class="page" id="p-watch">
+  <div class="card">
+    <h2>مراقبة الأداء</h2>
+    <p class="hint">أرقام مجمّعة عن انضباط الفريق وإنتاجيته. لا تُعرض هنا أي بيانات عملاء — لا أسماء ولا أرقام ولا إيميلات.</p>
+    <div class="cfg-row">
+      <div><label class="fld">بداية الدوام</label>
+        <input type="number" id="cfgStart" min="0" max="23" value="10" onchange="applyCfg()"></div>
+      <div><label class="fld">الهدف اليومي (نشاط)</label>
+        <input type="number" id="cfgTarget" min="1" value="15" onchange="applyCfg()"></div>
+      <div><label class="fld">جهة راكدة بعد (يوم)</label>
+        <input type="number" id="cfgStale" min="1" value="7" onchange="applyCfg(true)"></div>
+      <div style="flex:0 0 auto"><button class="b-ghost b-sm" onclick="loadPerf(true)">↻ تحديث</button></div>
+    </div>
+    <div class="stats" style="margin-top:13px">
+      <div class="stat"><div class="n" id="w-emps">0</div><div class="l">موظفون نشطون</div></div>
+      <div class="stat" style="border-top-color:var(--bad)"><div class="n" id="w-absent" style="color:var(--bad)">0</div><div class="l">غائبون اليوم</div></div>
+      <div class="stat w"><div class="n" id="w-late">0</div><div class="l">متأخرون</div></div>
+      <div class="stat i"><div class="n" id="w-low">0</div><div class="l">دون الهدف</div></div>
+      <div class="stat w"><div class="n" id="w-overdue">0</div><div class="l">متابعات فائتة</div></div>
+      <div class="stat"><div class="n" id="w-stale">0</div><div class="l">جهات راكدة</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>حالة كل موظف</h2>
+    <p class="hint">«غائب» بلا أي نشاط اليوم · «متأخر» أول نشاط بعد بداية الدوام · «دون الهدف» أنشطة اليوم أقل من الهدف.</p>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>الموظف</th><th>التقييم</th><th>أول نشاط</th><th>آخر نشاط</th>
+        <th>اليوم</th><th>7 أيام</th><th>30 يوم</th><th>واتساب اليوم</th>
+        <th>متابعات فائتة</th><th>راكدة</th><th>المحفظة</th><th>مبيعات</th><th>تحويل</th></tr></thead>
+      <tbody id="watchBody"></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>ترتيب النشاط — آخر 7 أيام</h2>
+    <div id="watchRank"></div>
+  </div>
+</div>
 
 <div class="page active" id="p-dash">
   <div class="stats">
@@ -469,7 +526,9 @@ body.is-emp .mgr-only{display:none!important}
       <div><label class="fld">اسم المستخدم</label><input type="text" id="nuEmail" placeholder="ali" style="direction:ltr" autocapitalize="off" spellcheck="false"></div>
       <div><label class="fld">كلمة السر (8 محارف فأكثر)</label><input type="password" id="nuPass" placeholder="كلمة سر قوية" style="direction:ltr"></div>
       <div><label class="fld">الدور</label><select id="nuRole">
-        <option value="employee">موظف</option><option value="manager">مدير</option></select></div>
+        <option value="employee">موظف</option>
+        <option value="supervisor">مسؤول موظفين (مراقبة فقط)</option>
+        <option value="manager">مدير</option></select></div>
     </div>
     <div class="row" style="margin-top:12px">
       <button class="b-primary" id="nuBtn" onclick="addEmployee()">إضافة الموظف</button>
@@ -543,9 +602,12 @@ const resolveLogin=v=>{const t=String(v||'').trim().toLowerCase();
   return t.includes('@')?t:t+AUTH_DOMAIN;};
 const loginNameOf=u=>u.username||String(u.email||'').split('@')[0]||'';
 
-let ME=null,USERS=[],CONTACTS=[],LOGS=[],pending=[],selected=new Set(),curId=null,DIST_IDS=[];
+let ME=null,USERS=[],CONTACTS=[],LOGS=[],pending=[],selected=new Set(),curId=null,DIST_IDS=[],PERF=[];
 
 const isMgr=()=>!!ME&&ME.role==='manager';
+const isSup=()=>!!ME&&ME.role==='supervisor';
+/* عتبات المراقبة — قابلة للتعديل من صفحة المراقبة، وهذه قيمها الافتراضية */
+const WATCH_CFG={startHour:10,dailyTarget:15,staleDays:7};
 const nowISO=()=>new Date().toISOString();
 
 /* اليوم بتوقيت بغداد (UTC+3) — لا UTC، وإلا صفّر العدّاد الساعة 3 فجراً */
@@ -560,6 +622,7 @@ const daysSince=iso=>iso?Math.floor((Date.now()-new Date(iso))/86400000):null;
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const userName=id=>{const u=USERS.find(x=>x.id===id);return u?u.name:(id?'موظف سابق':'');};
 const employees=()=>USERS.filter(u=>u.active&&u.role==='employee');
+const assignable=()=>USERS.filter(u=>u.active&&u.role!=='supervisor');
 function toast(msg,kind){const t=document.getElementById('toast');t.textContent=msg;
   t.className='toast show'+(kind==='err'?' err':(kind==='warn'?' warn':''));
   clearTimeout(toast._t);toast._t=setTimeout(()=>t.className='toast',kind?4200:2800);}
@@ -700,11 +763,19 @@ async function logout(){
 async function enterApp(){
   document.getElementById('login').style.display='none';
   ['hdr','nav','app','foot'].forEach(id=>document.getElementById(id).style.display='');
-  document.body.classList.toggle('is-emp',!isMgr());
-  document.getElementById('whoPill').textContent=ME.name+(isMgr()?' · مدير':' · موظف');
+  document.body.classList.toggle('is-emp',ME.role==='employee');
+  document.body.classList.toggle('is-sup',isSup());
+  document.body.classList.toggle('is-mgr',isMgr());
+  const roleAr=isMgr()?'مدير':(isSup()?'مسؤول الموظفين':'موظف');
+  document.getElementById('whoPill').textContent=ME.name+' · '+roleAr;
+  document.getElementById('dayPill').style.display=isSup()?'none':'';
   document.getElementById('k-total-l').textContent=isMgr()?'إجمالي الجهات':'جهاتي';
   fillSelects();
   await loadAll();
+  if(isSup()){
+    const b=document.querySelector('nav.tabs button.watch-only');
+    if(b)go('watch',b);
+  }
 }
 
 /* ══════════════ تحميل البيانات — الخادم يفلتر عبر RLS ══════════════ */
@@ -712,6 +783,14 @@ async function loadAll(){
   if(!ME) return;
   setSync('busy');
   try{
+    if(isSup()){
+      /* المراقب لا يملك وصولاً لـ contacts ولا activity_log — أرقام مجمّعة فقط */
+      const u=await sb.from('app_users').select('*').order('created_at');
+      if(u.error) throw u.error;
+      USERS=u.data||[];CONTACTS=[];LOGS=[];
+      await loadPerf();
+      setSync('ok');renderWatch();return;
+    }
     const [c,l,u]=await Promise.all([
       sb.from('contacts').select('*').order('created_at',{ascending:false}),
       sb.from('activity_log').select('*').order('at',{ascending:false}).limit(4000),
@@ -719,8 +798,28 @@ async function loadAll(){
     ]);
     if(c.error) throw c.error;
     CONTACTS=c.data||[];LOGS=l.data||[];USERS=(u.data&&u.data.length)?u.data:USERS;
+    if(isMgr()) await loadPerf();
     setSync('ok');fillSelects();renderAll();
   }catch(e){setSync('off');toast('تعذّر التحميل: '+(e.message||e),'err');}
+}
+
+async function loadPerf(refresh){
+  if(!(isMgr()||isSup()))return;
+  try{
+    const {data,error}=await sb.rpc('employee_performance',{p_stale_days:WATCH_CFG.staleDays});
+    if(error)throw error;
+    PERF=data||[];
+    if(refresh){renderWatch();toast('حُدّثت بيانات المراقبة.');}
+  }catch(e){
+    PERF=[];
+    toast('تعذّر جلب بيانات المراقبة — تأكد من تشغيل سكربت supervisor. '+(e.message||e),'err');
+  }
+}
+function applyCfg(reload){
+  WATCH_CFG.startHour=parseInt(document.getElementById('cfgStart').value,10)||10;
+  WATCH_CFG.dailyTarget=parseInt(document.getElementById('cfgTarget').value,10)||15;
+  WATCH_CFG.staleDays=parseInt(document.getElementById('cfgStale').value,10)||7;
+  if(reload)loadPerf(true); else renderWatch();
 }
 
 function go(p,btn){
@@ -728,6 +827,7 @@ function go(p,btn){
   document.getElementById('p-'+p).classList.add('active');
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
+  if(p==='watch')renderWatch();
   if(p==='dash')renderDash();
   if(p==='contacts')renderContacts();
   if(p==='reports')renderReports();
@@ -940,7 +1040,7 @@ function todayCountFor(uid){
 }
 function renderDayCounters(){
   const box=document.getElementById('dayCounters');if(!box)return;
-  const list=USERS.filter(u=>u.active);
+  const list=assignable();
   box.innerHTML=list.length?list.map(u=>{
     const n=todayCountFor(u.id);
     const pct=Math.min(100,Math.round(n/WA_HARD*100));
@@ -951,6 +1051,75 @@ function renderDayCounters(){
         <span style="color:${col};font-weight:700">${n} / ${WA_HARD}</span></div>
       <div class="bar"><i style="width:${pct}%;background:${col}"></i></div></div>`;
   }).join(''):'<div class="empty">لا موظفين نشطين.</div>';
+}
+
+/* ══════════════ مراقبة الأداء ══════════════ */
+function watchFlags(r){
+  const f=[];
+  if(!r.active) return [{c:'f-idle',t:'معطّل'}];
+  if(r.acts_today===0){
+    const d=r.days_idle>=9999?' · لا نشاط إطلاقاً':(r.days_idle>0?` · ${r.days_idle} يوم بلا نشاط`:'');
+    f.push({c:'f-absent',t:'غائب اليوم'+d});
+  }else{
+    const h=r.first_act_today?parseInt(String(r.first_act_today).split(':')[0],10):null;
+    if(h!==null&&h>=WATCH_CFG.startHour)f.push({c:'f-late',t:'متأخر · بدأ '+r.first_act_today});
+    if(r.acts_today<WATCH_CFG.dailyTarget)f.push({c:'f-low',t:`دون الهدف · ${r.acts_today}/${WATCH_CFG.dailyTarget}`});
+  }
+  if(r.overdue_follow>0)f.push({c:'f-late',t:`${r.overdue_follow} متابعة فائتة`});
+  if(r.stale>0)f.push({c:'f-idle',t:`${r.stale} جهة راكدة`});
+  if(!f.length)f.push({c:'f-ok',t:'منضبط'});
+  return f;
+}
+/* المراقبة للموظفين وحدهم — المدير والمراقب خارج الجدول */
+const perfRows=()=>PERF.filter(r=>r.role==='employee');
+function renderWatch(){
+  if(!(isMgr()||isSup()))return;
+  const all=perfRows();
+  const rows=all.filter(r=>r.active);
+  const g=id=>document.getElementById(id);
+  g('w-emps').textContent=rows.length;
+  g('w-absent').textContent=rows.filter(r=>r.acts_today===0).length;
+  g('w-late').textContent=rows.filter(r=>{
+    if(!r.first_act_today)return false;
+    return parseInt(String(r.first_act_today).split(':')[0],10)>=WATCH_CFG.startHour;}).length;
+  g('w-low').textContent=rows.filter(r=>r.acts_today>0&&r.acts_today<WATCH_CFG.dailyTarget).length;
+  g('w-overdue').textContent=rows.reduce((s,r)=>s+(r.overdue_follow||0),0);
+  g('w-stale').textContent=rows.reduce((s,r)=>s+(r.stale||0),0);
+
+  const body=g('watchBody');
+  if(!all.length){
+    body.innerHTML='<tr><td colspan="13"><div class="empty"><div class="big">◇</div>لا موظفين لمراقبتهم بعد.</div></td></tr>';
+    g('watchRank').innerHTML='';return;
+  }
+  body.innerHTML=all.map(r=>{
+    const conv=r.assigned?Math.round(r.won/r.assigned*100):0;
+    const idle=r.days_idle>=9999?'—':(r.days_idle===0?'اليوم':r.days_idle+' يوم');
+    return `<tr${r.active?'':' style="opacity:.55"'}>
+      <td class="cell-name"><div class="nm" style="cursor:default">${esc(r.emp_name)}</div>
+        <div class="co ltr" style="text-align:right">${esc(r.username)||''}</div></td>
+      <td data-l="التقييم">${watchFlags(r).map(f=>`<span class="flag ${f.c}">${esc(f.t)}</span>`).join('')}</td>
+      <td data-l="أول نشاط" class="ltr">${r.first_act_today||'—'}</td>
+      <td data-l="آخر نشاط">${idle}</td>
+      <td data-l="اليوم"><b>${r.acts_today}</b></td>
+      <td data-l="7 أيام">${r.acts_7d}</td>
+      <td data-l="30 يوم">${r.acts_30d}</td>
+      <td data-l="واتساب اليوم">${r.wa_today}</td>
+      <td data-l="متابعات فائتة"${r.overdue_follow?' style="color:var(--bad);font-weight:700"':''}>${r.overdue_follow}</td>
+      <td data-l="راكدة"${r.stale?' style="color:var(--warn);font-weight:700"':''}>${r.stale}</td>
+      <td data-l="المحفظة">${r.assigned}</td>
+      <td data-l="مبيعات"><b>${r.won}</b></td>
+      <td data-l="تحويل"><b>${conv}%</b></td></tr>`;
+  }).join('');
+
+  const rank=[...rows].sort((a,b)=>b.acts_7d-a.acts_7d);
+  const max=Math.max(1,...rank.map(r=>r.acts_7d));
+  g('watchRank').innerHTML=rank.length?rank.map(r=>`
+    <div style="margin-bottom:12px">
+      <div class="rep-row" style="border:none;padding-bottom:3px">
+        <span><b>${esc(r.emp_name)}</b></span>
+        <span style="color:var(--muted)">${r.acts_7d} نشاط · ${r.acts_30d} خلال 30 يوم</span></div>
+      <div class="bar"><i style="width:${Math.round(r.acts_7d/max*100)}%"></i></div></div>`).join('')
+    :'<div class="empty">لا موظفين نشطين.</div>';
 }
 
 /* ══════════════ لوحة اليوم ══════════════ */
@@ -1199,7 +1368,7 @@ function openDrawer(id){
         ${isMgr()?`<div><label class="fld">المسؤول</label>
           <select onchange="reassignOne('${id}',this.value)">
             <option value="">— غير موزّعة —</option>
-            ${USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${c.owner_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}
+            ${assignable().map(u=>`<option value="${u.id}" ${c.owner_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}
           </select></div>`:''}
       </div></div>
 
@@ -1383,7 +1552,7 @@ function renderDist(){
   document.getElementById('d-unassigned').textContent=un;
   document.getElementById('d-assigned').textContent=CONTACTS.length-un;
   document.getElementById('d-emps').textContent=employees().length;
-  const rows=USERS.filter(u=>u.active).map(u=>{
+  const rows=assignable().map(u=>{
     const mine=CONTACTS.filter(c=>c.owner_id===u.id);
     return {u,n:mine.length,
       open:mine.filter(c=>!['won','lost'].includes(c.status)).length,
@@ -1403,7 +1572,7 @@ function renderDist(){
 /* ══════════════ التقارير ══════════════ */
 function renderReports(){
   if(isMgr()){
-    const rows=USERS.filter(u=>u.active).map(u=>{
+    const rows=assignable().map(u=>{
       const mine=CONTACTS.filter(c=>c.owner_id===u.id);
       const acts=LOGS.filter(l=>l.user_id===u.id);
       const won=mine.filter(c=>c.status==='won').length;
@@ -1514,7 +1683,7 @@ function renderTeam(){
     return `<div class="rep-row" style="flex-wrap:wrap;gap:7px">
       <span>
         <b>${esc(u.name)}</b>
-        <span class="bdg ${u.role==='manager'?'st-won':'sect'}">${u.role==='manager'?'مدير':'موظف'}</span>
+        <span class="bdg ${u.role==='manager'?'st-won':(u.role==='supervisor'?'st-nego':'sect')}">${u.role==='manager'?'مدير':(u.role==='supervisor'?'مسؤول موظفين':'موظف')}</span>
         ${u.active?'':'<span class="bdg st-lost">معطّل</span>'}
         ${u.auth_uid?'':'<span class="bdg pend">بانتظار إنشاء الحساب</span>'}
         <div class="co ltr" style="text-align:right">اسم المستخدم: <b>${esc(loginNameOf(u))||'—'}</b>${u.auth_uid?'':` · العنوان الداخلي: ${esc(u.email)||'—'}`}</div>
@@ -1611,7 +1780,9 @@ function exportXlsx(){
 }
 
 function renderAll(){
+  if(isSup()){renderWatch();return;}
   renderDash();renderContacts();
+  if(document.getElementById('p-watch').classList.contains('active'))renderWatch();
   if(document.getElementById('p-reports').classList.contains('active'))renderReports();
   if(document.getElementById('p-team').classList.contains('active'))renderTeam();
   if(document.getElementById('p-dist').classList.contains('active'))renderDist();
