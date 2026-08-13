@@ -224,6 +224,8 @@ body.is-sup .watch-only{display:inline-block}
 .b-copy:hover{background:rgba(201,162,75,.20);border-color:var(--gold)}
 .b-copy.copied{background:var(--ok);color:#fff;border-color:var(--ok)}
 .b-copy.xs{width:21px;height:21px;font-size:10.5px;border-radius:6px}
+.drill{color:var(--maroon);cursor:pointer;border-bottom:1.5px dotted var(--gold);padding-bottom:1px}
+.drill:hover{color:var(--gold-dim)}
 .ph-cell{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 td[data-l="الإيميل"] .ltr{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .co-line{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
@@ -336,7 +338,7 @@ td[data-l="الإيميل"] .ltr{max-width:190px;overflow:hidden;text-overflow:e
 
   <div class="card">
     <h2>حالة كل موظف</h2>
-    <p class="hint">«غائب» بلا أي نشاط اليوم · «متأخر» أول نشاط بعد بداية الدوام · «دون الهدف» أنشطة اليوم أقل من الهدف.</p>
+    <p class="hint">«لم يبدأ» لم يلمس أي جهة من محفظته · «تغطية %» ما أنجزه مقابل ما بقي · «راكدة» جهة لُمست ثم أُهملت أكثر من المدة المحددة.</p>
     <div class="tbl-wrap"><table>
       <thead><tr><th>الموظف</th><th>التقييم</th><th>التغطية</th><th>المحفظة</th>
         <th>تم التواصل</th><th>لم تُلمَس</th><th>لُمست اليوم</th><th>خلال 7 أيام</th>
@@ -506,6 +508,16 @@ td[data-l="الإيميل"] .ltr{max-width:190px;overflow:hidden;text-overflow:e
 </div>
 
 <div class="page" id="p-reports">
+  <div class="card mgr-only" id="drillCard" hidden>
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><h2 id="drillTitle">—</h2><p class="hint" id="drillSub" style="margin-bottom:0">—</p></div>
+      <button class="b-ghost b-sm" onclick="closeDrill()">✕ إغلاق</button>
+    </div>
+    <div class="tbl-wrap" style="margin-top:11px"><table>
+      <thead><tr><th>الاسم</th><th>الشركة</th><th>الرقم</th><th>الحالة</th><th>آخر تواصل</th></tr></thead>
+      <tbody id="drillBody"></tbody></table></div>
+  </div>
+
   <div class="card mgr-only"><h2>أداء الفريق</h2>
     <p class="hint">لكل موظف: حجم المحفظة، الرسائل، الردود، المواعيد، المبيعات، ونسبة التحويل من الجهات المسندة إليه.</p>
     <div class="tbl-wrap"><table>
@@ -652,7 +664,8 @@ const daysSince=iso=>iso?Math.floor((Date.now()-new Date(iso))/86400000):null;
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const userName=id=>{const u=USERS.find(x=>x.id===id);return u?u.name:(id?'موظف سابق':'');};
 const employees=()=>USERS.filter(u=>u.active&&u.role==='employee');
-const assignable=()=>USERS.filter(u=>u.active&&u.role!=='supervisor');
+/* الجهات تُسند للموظفين وحدهم — المدير والمراقب لا محفظة لهما */
+const assignable=()=>employees();
 function toast(msg,kind){const t=document.getElementById('toast');t.textContent=msg;
   t.className='toast show'+(kind==='err'?' err':(kind==='warn'?' warn':''));
   clearTimeout(toast._t);toast._t=setTimeout(()=>t.className='toast',kind?4200:2800);}
@@ -873,16 +886,17 @@ function fillSelects(){
   fill('bulkStatusSel',STATUSES.map(s=>({n:s.n,v:s.k})),1);
   ['fSector','impSector1','impSector2','bulkSectorSel'].forEach(id=>fill(id,SECTORS.map(s=>({n:s,v:s})),1));
   if(isMgr()){
-    fill('fOwner',[{n:'— غير موزّعة —',v:'__none__'},...USERS.map(u=>({n:u.name,v:u.id}))],1);
+    fill('fOwner',[{n:'— غير موزّعة —',v:'__none__'},
+      ...USERS.filter(u=>u.role==='employee').map(u=>({n:u.name,v:u.id}))],1);
     fill('aUser',USERS.map(u=>({n:u.name,v:u.id})),1);
     const rf=document.getElementById('rsFrom'),rt=document.getElementById('rsTo');
     if(rf){const cur=rf.value;rf.length=0;
       rf.add(new Option('— المخزن غير الموزّع —',''));
-      USERS.forEach(u=>rf.add(new Option(u.name+(u.active?'':' (معطّل)'),u.id)));rf.value=cur;}
+      USERS.filter(u=>u.role==='employee').forEach(u=>rf.add(new Option(u.name+(u.active?'':' (معطّل)'),u.id)));
+      rf.value=cur;}
     if(rt){const cur=rt.value;rt.length=0;
       rt.add(new Option('— اختر —',''));
       employees().forEach(u=>rt.add(new Option(u.name,u.id)));
-      USERS.filter(u=>u.active&&u.role==='manager').forEach(u=>rt.add(new Option(u.name+' (مدير)',u.id)));
       rt.value=cur;}
   }
 }
@@ -1107,7 +1121,7 @@ function todayCountFor(uid){
 }
 function renderDayCounters(){
   const box=document.getElementById('dayCounters');if(!box)return;
-  const list=assignable();
+  const list=employees();
   box.innerHTML=list.length?list.map(u=>{
     const n=todayCountFor(u.id);
     const pct=Math.min(100,Math.round(n/WA_HARD*100));
@@ -1329,8 +1343,20 @@ async function bulkUpdate(patch,msg){
   try{
     const ids=[...selected];
     for(let i=0;i<ids.length;i+=100){
-      const {error}=await sb.from('contacts').update(patch).in('id',ids.slice(i,i+100));
+      const chunk=ids.slice(i,i+100);
+      const {error}=await sb.from('contacts').update(patch).in('id',chunk);
       if(error)throw error;
+      /* تغيير الحالة بالجملة يُسجَّل كأي تغيير فردي — بلا ذلك
+         يضيع أثر الفاعل ويختلّ حساب آخر تواصل في المراقبة. */
+      if(patch.status){
+        const logs=chunk.map(id=>{
+          const c=CONTACTS.find(x=>x.id===id);
+          return {contact_id:id,user_id:ME.id,user_name:ME.name,type:'status',text:'',
+            note:`${c?stObj(c.status).n:'—'} → ${stObj(patch.status).n} · بالجملة`};
+        });
+        const {error:e2}=await sb.from('activity_log').insert(logs);
+        if(e2)throw e2;
+      }
     }
     toast(`${msg} (${ids.length})`);selected.clear();await loadAll();
   }catch(e){setSync('off');toast('فشل: '+(e.message||e),'err');}
@@ -1509,7 +1535,7 @@ function openDrawer(id){
         ${isMgr()?`<div><label class="fld">المسؤول</label>
           <select onchange="reassignOne('${id}',this.value)">
             <option value="">— غير موزّعة —</option>
-            ${assignable().map(u=>`<option value="${u.id}" ${c.owner_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}
+            ${employees().map(u=>`<option value="${u.id}" ${c.owner_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}
           </select></div>`:''}
       </div></div>
 
@@ -1729,14 +1755,44 @@ function renderDist(){
   document.getElementById('rsInfo').textContent=un?`${un} جهة تنتظر التوزيع.`:'كل الجهات موزّعة.';
 }
 
+/* ══════════════ تفصيل أرقام التقارير ══════════════ */
+/* الضغط على رقم يفتح قائمة الجهات التي يمثّلها.
+   للمدير وحده — المراقب لا يملك بيانات العملاء أصلاً. */
+const DRILL={
+  assigned:{t:'الجهات المسندة',f:()=>true},
+  replied:{t:'الجهات التي ردّت',f:c=>REP_ST.includes(c.status)},
+  meetings:{t:'المواعيد والمعاينات',f:c=>['meeting','visited'].includes(c.status)},
+  won:{t:'المبيعات',f:c=>c.status==='won'},
+};
+function drill(uid,kind){
+  if(!isMgr())return;
+  const d=DRILL[kind];if(!d)return;
+  const list=CONTACTS.filter(c=>c.owner_id===uid&&d.f(c));
+  document.getElementById('drillTitle').textContent=d.t+' — '+userName(uid);
+  document.getElementById('drillSub').textContent=`${list.length} جهة · اضغط الاسم لفتح تفاصيلها`;
+  document.getElementById('drillBody').innerHTML=list.length?list.map(c=>`
+    <tr><td class="cell-name"><span class="nm" onclick="openDrawer('${c.id}')">${esc(c.name)||'—'}</span></td>
+    <td data-l="الشركة">${esc(c.company)||'—'}</td>
+    <td data-l="الرقم"><span class="ph-cell"><span class="ltr">${esc(c.display)||'—'}</span>
+      ${c.display?copyBtn(c.id):''}</span></td>
+    <td data-l="الحالة"><span class="bdg ${stObj(c.status).c}">${stObj(c.status).n}</span></td>
+    <td data-l="آخر تواصل" class="ltr">${c.last_contact?fmtDate(c.last_contact):'—'}</td></tr>`).join('')
+    :'<tr><td colspan="5"><div class="empty">لا جهات في هذه الفئة.</div></td></tr>';
+  const card=document.getElementById('drillCard');
+  card.hidden=false;
+  try{card.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
+}
+function closeDrill(){document.getElementById('drillCard').hidden=true;}
+
 /* ══════════════ التقارير ══════════════ */
 function renderReports(){
+  const dc=document.getElementById('drillCard');if(dc)dc.hidden=true;
   if(isMgr()){
     const rows=assignable().map(u=>{
       const mine=CONTACTS.filter(c=>c.owner_id===u.id);
       const acts=LOGS.filter(l=>l.user_id===u.id);
       const won=mine.filter(c=>c.status==='won').length;
-      return {n:u.name,role:u.role,
+      return {id:u.id,n:u.name,role:u.role,
         assigned:mine.length,
         waToday:todayCountFor(u.id),
         wa:acts.filter(l=>l.type==='wa').length,
@@ -1747,17 +1803,24 @@ function renderReports(){
         won,
         rate:mine.length?Math.round(won/mine.length*100):0};
     });
+    const dr=(uid,kind,val)=>val>0
+      ? `<b class="drill" onclick="drill('${uid}','${kind}')">${val}</b>`
+      : `<span style="color:var(--muted)">0</span>`;
     document.getElementById('repTeamBody').innerHTML=rows.length?rows.map(r=>`
-      <tr><td><b>${esc(r.n)}</b> ${r.role==='manager'?'<span class="bdg sect">مدير</span>':''}</td>
-      <td>${r.assigned}</td>
-      <td style="color:${r.waToday>=WA_HARD?'var(--bad)':(r.waToday>=WA_WARN?'var(--warn)':'inherit')}">${r.waToday}</td>
-      <td>${r.wa}</td><td>${r.calls}</td><td>${r.meets}</td>
-      <td>${r.replied}</td><td>${r.meetings}</td><td><b>${r.won}</b></td>
-      <td><b>${r.rate}%</b></td></tr>`).join('')
+      <tr><td class="cell-name"><b>${esc(r.n)}</b></td>
+      <td data-l="جهات مسندة">${dr(r.id,'assigned',r.assigned)}</td>
+      <td data-l="واتساب اليوم" style="color:${r.waToday>=WA_HARD?'var(--bad)':(r.waToday>=WA_WARN?'var(--warn)':'inherit')}">${r.waToday}</td>
+      <td data-l="واتساب كلي">${r.wa}</td>
+      <td data-l="اتصالات">${r.calls}</td>
+      <td data-l="لقاءات">${r.meets}</td>
+      <td data-l="ردّوا">${dr(r.id,'replied',r.replied)}</td>
+      <td data-l="مواعيد">${dr(r.id,'meetings',r.meetings)}</td>
+      <td data-l="مبيعات">${dr(r.id,'won',r.won)}</td>
+      <td data-l="نسبة التحويل"><b>${r.rate}%</b></td></tr>`).join('')
       :'<tr><td colspan="10"><div class="empty">لا موظفين نشطين.</div></td></tr>';
   }
 
-  const src=isMgr()?USERS:[ME];
+  const src=isMgr()?employees():[ME];
   const rows2=src.map(u=>{
     const mine=LOGS.filter(l=>l.user_id===u.id);
     return {n:u.name,wa:mine.filter(l=>l.type==='wa').length,
